@@ -1,0 +1,780 @@
+﻿<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="referrer" content="no-referrer">
+  <title>Smart Study Mirror - Toán 10 & AI (Mạch ESP)</title>
+  <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+  
+  <style>
+    * { box-sizing: border-box; font-family: 'Quicksand', 'Segoe UI', sans-serif; }
+    body { margin: 0; padding: 20px; background: linear-gradient(135deg, #e0f2fe 0%, #f3e8ff 50%, #fef3c7 100%); color: #1e293b; min-height: 100vh; }
+    .header { text-align: center; margin-bottom: 20px; }
+    .badge-grade { display: inline-block; background: #4f46e5; color: white; padding: 5px 14px; border-radius: 999px; font-size: 13px; font-weight: 700; margin-bottom: 8px; box-shadow: 0 4px 10px rgba(79, 70, 229, 0.25); }
+    h1 { margin: 0 0 6px 0; font-size: 28px; font-weight: 700; background: linear-gradient(90deg, #2563eb, #7c3aed); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    p.subtitle { color: #475569; margin: 0; font-size: 15px; font-weight: 600; }
+    .main-container { display: flex; flex-wrap: wrap; gap: 24px; justify-content: center; max-width: 1320px; margin: auto; align-items: flex-start; }
+    .left-column { display: flex; flex-direction: column; gap: 14px; width: 640px; max-width: 100%; }
+    .video-box { position: relative; width: 100%; aspect-ratio: 4/3; background: #0f172a; border-radius: 20px; overflow: hidden; border: 4px solid #ffffff; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.12); }
+    video { display: none; }
+    canvas { width: 100%; height: 100%; transform: scaleX(-1); display: block; }
+    .camera-badge { position: absolute; top: 14px; left: 14px; background: rgba(15, 23, 42, 0.75); backdrop-filter: blur(6px); color: #fff; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 8px; z-index: 10; }
+    .dot-live { width: 9px; height: 9px; background: #22c55e; border-radius: 50%; box-shadow: 0 0 8px #22c55e; transition: 0.3s; }
+    .dot-paused { background: #94a3b8; box-shadow: none; }
+    .camera-control-bar { background: #ffffff; padding: 12px 16px; border-radius: 16px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; border: 1px solid #e2e8f0; }
+    .control-item { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 240px; }
+    .control-item label { font-size: 13px; font-weight: 700; color: #334155; white-space: nowrap; }
+    .control-item select { flex: 1; padding: 7px 10px; border-radius: 10px; border: 2px solid #cbd5e1; font-size: 13px; font-weight: 700; color: #1e293b; outline: none; background: #f8fafc; cursor: pointer; }
+    .calib-scale-bar { background: #ffffff; padding: 12px 18px; border-radius: 16px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; border: 1px solid #e2e8f0; }
+    .calib-scale-bar label { font-size: 14px; font-weight: 700; color: #334155; display: flex; align-items: center; gap: 6px; }
+    .input-cm-group { display: flex; align-items: center; gap: 8px; }
+    .input-cm-group input { width: 70px; padding: 6px 10px; border: 2px solid #cbd5e1; border-radius: 10px; font-size: 15px; font-weight: 700; text-align: center; color: #2563eb; outline: none; }
+    .scale-info { font-size: 12px; color: #64748b; font-weight: 600; width: 100%; margin-top: -4px; }
+    .dashboard { flex: 1; min-width: 360px; max-width: 560px; background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(12px); padding: 20px; border-radius: 20px; border: 2px solid #ffffff; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.08); }
+    .status-banner { padding: 13px 16px; border-radius: 14px; text-align: center; font-size: 16.5px; font-weight: 700; margin-bottom: 10px; transition: 0.3s; }
+    .status-good    { background: #dcfce7; color: #15803d; border: 2px solid #22c55e; }
+    .status-writing { background: #dbeafe; color: #1d4ed8; border: 2px solid #3b82f6; }
+    .status-bad     { background: #fee2e2; color: #b91c1c; border: 2px solid #ef4444; animation: shake 0.5s infinite alternate; }
+    .status-paused  { background: #f1f5f9; color: #475569; border: 2px dashed #cbd5e1; }
+    @keyframes shake { from { transform: scale(1); } to { transform: scale(1.02); } }
+    .consequence-box { padding: 12px 15px; border-radius: 12px; margin-bottom: 12px; font-size: 13.5px; line-height: 1.45; font-weight: 600; transition: 0.3s; }
+    .consequence-safe { background: #f0fdf4; border-left: 5px solid #22c55e; color: #166534; }
+    .consequence-writing { background: #eff6ff; border-left: 5px solid #3b82f6; color: #1e40af; }
+    .consequence-danger { background: #fff1f2; border-left: 5px solid #e11d48; color: #9f1239; box-shadow: 0 4px 12px rgba(225, 29, 72, 0.12); }
+    .toggle-measure-bar { display: flex; gap: 8px; margin-bottom: 10px; }
+    .btn-toggle-measure { flex: 1.5; padding: 11px 12px; font-size: 13.5px; font-weight: 700; border: none; border-radius: 12px; cursor: pointer; transition: all 0.25s; display: flex; align-items: center; justify-content: center; gap: 6px; color: white; }
+    .btn-toggle-measure.active { background: linear-gradient(135deg, #f43f5e, #e11d48); box-shadow: 0 4px 12px rgba(225, 29, 72, 0.3); }
+    .btn-toggle-measure.inactive { background: linear-gradient(135deg, #22c55e, #16a34a); box-shadow: 0 4px 12px rgba(34, 197, 94, 0.35); }
+    .btn-voice { flex: 1; padding: 11px 10px; font-size: 13px; font-weight: 700; border: none; border-radius: 12px; cursor: pointer; background: linear-gradient(135deg, #8b5cf6, #6d28d9); color: white; box-shadow: 0 4px 12px rgba(139, 92, 246, 0.3); }
+    .btn-voice.muted { background: #94a3b8; box-shadow: none; }
+    .btn-test-voice { flex: 0.9; padding: 11px 10px; font-size: 13px; font-weight: 700; border: none; border-radius: 12px; cursor: pointer; background: linear-gradient(135deg, #f59e0b, #d97706); color: white; box-shadow: 0 4px 12px rgba(245, 158, 11, 0.3); }
+    .btn-group { display: flex; gap: 10px; margin-bottom: 14px; }
+    button { flex: 1; padding: 11px 12px; font-size: 13.5px; font-weight: 700; border: none; border-radius: 12px; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; justify-content: center; gap: 6px; }
+    button:active { transform: scale(0.97); }
+    .btn-calib { background: linear-gradient(135deg, #3b82f6, #4f46e5); color: white; box-shadow: 0 4px 12px rgba(59, 130, 246, 0.35); }
+    .btn-serial { background: linear-gradient(135deg, #10b981, #059669); color: white; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.35); }
+    .math-card { background: #f8fafc; padding: 12px 15px; border-radius: 14px; margin-bottom: 10px; border: 1px solid #e2e8f0; border-left: 5px solid #3b82f6; transition: 0.2s; }
+    .math-card:hover { background: #ffffff; box-shadow: 0 4px 12px rgba(0,0,0,0.04); }
+    .math-card.card-purple { border-left-color: #8b5cf6; }
+    .math-card.card-amber  { border-left-color: #f59e0b; }
+    .math-card.card-rose   { border-left-color: #f43f5e; margin-bottom: 0; background: #fff1f2; border-color: #fecdd3; }
+    .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; flex-wrap: wrap; gap: 6px; }
+    .math-card h3 { margin: 0; font-size: 14px; color: #1e293b; font-weight: 700; }
+    .formula-tag { background: #e0e7ff; color: #4338ca; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px; }
+    .card-purple .formula-tag { background: #f3e8ff; color: #6d28d9; }
+    .card-amber .formula-tag  { background: #fef3c7; color: #b45309; }
+    .card-rose .formula-tag   { background: #ffe4e6; color: #be123c; }
+    .metric-row { display: flex; justify-content: space-between; align-items: center; margin: 5px 0; font-size: 13px; color: #475569; font-weight: 600; }
+    .val { font-family: 'Quicksand', monospace; font-weight: 700; color: #0f172a; font-size: 14px; background: #e2e8f0; padding: 2px 9px; border-radius: 8px; }
+    .val-highlight { background: #dbeafe; color: #1d4ed8; }
+    .val-rose { background: #ffe4e6; color: #be123c; }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <span class="badge-grade">✨ DỰ ÁN STEM TOÁN 10 & TRÍ TUỆ NHÂN TẠO (AI)</span>
+    <h1>SMART STUDY MIRROR - GƯƠNG HỌC TẬP THÔNG MINH</h1>
+    <p class="subtitle">Ứng dụng Hệ thức lượng trong tam giác (Toán 10), Giọng nói Tiếng Việt chuẩn & Mạch ESP</p>
+  </div>
+
+  <div class="main-container">
+    <div class="left-column">
+      <div class="video-box">
+        <div class="camera-badge">
+          <div id="live_dot" class="dot-live"></div>
+          <span id="badge_text">Gương AI Chính Diện (A: Mũi | B, C: Hai vai)</span>
+        </div>
+        <video id="input_video" playsinline autoplay muted></video>
+        <canvas id="output_canvas" width="640" height="480"></canvas>
+      </div>
+
+      <div class="camera-control-bar">
+        <div class="control-item">
+          <label for="camera_select">🎥 Nguồn Camera:</label>
+          <select id="camera_select" onchange="changeCamera()">
+            <option value="">Đang tìm thiết bị Camera...</option>
+          </select>
+        </div>
+        <div class="control-item">
+          <label for="view_mode_select">📐 Vị trí đặt Cam:</label>
+          <select id="view_mode_select" onchange="changeViewMode()">
+            <option value="front" selected>Đặt Chính diện (Đo lệch vai & cúi gằm)</option>
+            <option value="left">Đặt bên Trái (Tam giác: Tai - Vai - Lưng)</option>
+            <option value="right">Đặt bên Phải (Tam giác: Tai - Vai - Lưng)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="calib-scale-bar">
+        <label for="shoulder_cm">📏 Độ dài chuẩn thực tế (Cạnh a):</label>
+        <div class="input-cm-group">
+          <input type="number" id="shoulder_cm" value="38" min="20" max="60" step="1" onchange="updateScale()">
+          <span style="font-weight: 700; color: #475569;">cm</span>
+        </div>
+        <div class="scale-info">
+          💡 *Đồng bộ 3 màu đèn trên Web & Mạch ESP: <b>Xanh lá</b> (Ngồi chuẩn) | <b>Xanh dương</b> (Đang cúi nhẹ viết bài) | <b>Đỏ + Còi</b> (Ngồi sai).*
+        </div>
+      </div>
+    </div>
+
+    <div class="dashboard">
+      <div id="status_banner" class="status-banner status-good">
+        ⏳ Đang khởi động Camera AI...
+      </div>
+
+      <div id="consequence_box" class="consequence-box consequence-safe">
+        🩺 <b>Tác động sức khỏe:</b> Cột sống và mắt đang ở khoảng cách an toàn. Giúp tăng khả năng tập trung.
+      </div>
+
+      <div class="toggle-measure-bar">
+        <button id="btn_toggle_measure" class="btn-toggle-measure active" onclick="toggleMeasurement()">
+          ⏸️ Ngưng kiểm tra
+        </button>
+        <button id="btn_voice" class="btn-voice" onclick="toggleVoice()">
+          🔊 Giọng nói: BẬT
+        </button>
+        <button class="btn-test-voice" onclick="testVietnameseVoice()">
+          📢 Thử loa
+        </button>
+      </div>
+
+      <div class="btn-group">
+        <button class="btn-calib" onclick="calibratePosture()">🎯 Lưu tư thế chuẩn</button>
+        <button class="btn-serial" id="btn_serial" onclick="connectSerial()">🔌 Kết nối Mạch ESP</button>
+      </div>
+
+      <div class="math-card">
+        <div class="card-header">
+          <h3>📐 1. Khoảng cách Euclid (Độ dài 3 cạnh)</h3>
+          <span class="formula-tag">Đơn vị: Centimet (cm)</span>
+        </div>
+        <div class="metric-row">
+          <span>Cạnh a = BC (Vai - Lưng / Hai vai):</span> <span id="val_a" class="val val-highlight">0.0 cm</span>
+        </div>
+        <div class="metric-row">
+          <span>Cạnh b = AC (Tai - Lưng / Mũi - Vai phải):</span> <span id="val_b" class="val">0.0 cm</span>
+        </div>
+        <div class="metric-row">
+          <span>Cạnh c = AB (Tai - Vai / Mũi - Vai trái):</span> <span id="val_c" class="val">0.0 cm</span>
+        </div>
+      </div>
+
+      <div class="math-card card-purple">
+        <div class="card-header">
+          <h3>⚖️ 2. Định lí Cosin (Góc tại Vai & Lưng)</h3>
+          <span class="formula-tag">cosB = (a²+c²-b²) / 2ac</span>
+        </div>
+        <div class="metric-row">
+          <span>Góc tại đỉnh B (Góc Vai B):</span> <span id="val_B" class="val">0.0°</span>
+        </div>
+        <div class="metric-row">
+          <span>Góc tại đỉnh C (Góc Lưng C):</span> <span id="val_C" class="val">0.0°</span>
+        </div>
+        <div class="metric-row">
+          <span>Độ lệch |B - C| / Gập cổ:</span> <span id="val_diffBC" class="val val-highlight">0.0°</span>
+        </div>
+      </div>
+
+      <div class="math-card card-amber">
+        <div class="card-header">
+          <h3>📏 3. Công thức Heron & Đường cao (Chống Cúi Gằm)</h3>
+          <span class="formula-tag">h_a = 2S / a</span>
+        </div>
+        <div class="metric-row">
+          <span>Diện tích tam giác S (Heron):</span> <span id="val_S" class="val val-highlight">0.0 cm²</span>
+        </div>
+        <div class="metric-row">
+          <span>Đường cao hạ từ đỉnh A (h_a):</span> <span id="val_ha" class="val val-highlight">0.0 cm</span>
+        </div>
+        <div class="metric-row">
+          <span>Tỉ số chuẩn hóa h_a / a:</span> <span id="val_ratio" class="val">0.00</span>
+        </div>
+      </div>
+
+      <div class="math-card card-rose">
+        <div class="card-header">
+          <h3>🚨 4. Giám sát Gù Lưng (Góc nhìn Trái / Phải)</h3>
+          <span class="formula-tag">Tam giác: Tai(A) - Vai(B) - Lưng(C)</span>
+        </div>
+        <div class="metric-row">
+          <span>Góc Tai - Vai - Lưng (Định lí Cosin góc B):</span> <span id="val_neck_angle" class="val val-rose">0.0°</span>
+        </div>
+        <div class="metric-row">
+          <span>Độ gù lưng / Cúi gập cổ về trước:</span> <span id="val_back_tilt" class="val val-rose">0.0°</span>
+        </div>
+        <div class="metric-row">
+          <span>Độ lệch so với tư thế chuẩn:</span> <span id="val_S_drop" class="val val-rose">Chưa lưu chuẩn</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const videoElement = document.getElementById('input_video');
+    const canvasElement = document.getElementById('output_canvas');
+    const canvasCtx = canvasElement.getContext('2d');
+
+    let isMeasuring = true;
+    let isVoiceEnabled = true;
+    let lastSpeakTime = 0;
+    let currentStream = null;
+    let currentAudio = null;
+    let speakTimeout = null;
+
+    let cmPerPixel = null;
+    let last_a_px = 0;
+
+    let calib_S0_cm2 = null;
+    let calib_ratio0 = null;
+    let calib_neck_angle0 = null;
+    let calib_back_tilt0 = null;
+    let calib_B_x0 = null;
+
+    let current_S_cm2 = 0;
+    let current_ratio = 0;
+    let current_neck_angle = 0;
+    let current_back_tilt = 0;
+    let current_B_x = 0;
+
+    let badPostureStartTime = null;
+    let serialPort = null;
+    let serialWriter = null;
+    let lastSentCommand = '';
+
+    function getStrictVietnameseVoice() {
+      if (!("speechSynthesis" in window)) return null;
+      const voices = window.speechSynthesis.getVoices();
+      const viVoices = voices.filter(v => /^vi([-_]|$)/i.test(v.lang || ""));
+      if (viVoices.length === 0) return null;
+      return viVoices.find(v => v.name.includes("Google") || v.name.includes("HoaiMy") || v.name.includes("NamMinh")) || viVoices[0];
+    }
+
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.getVoices();
+      window.speechSynthesis.onvoiceschanged = () => { window.speechSynthesis.getVoices(); };
+    }
+
+    function speakReminder(message) {
+      if (!isVoiceEnabled) return;
+      if (speakTimeout) clearTimeout(speakTimeout);
+      if (currentAudio) { currentAudio.pause(); currentAudio.currentTime = 0; currentAudio = null; }
+      if ("speechSynthesis" in window && window.speechSynthesis.speaking) { window.speechSynthesis.cancel(); }
+
+      speakTimeout = setTimeout(() => {
+        const viVoice = getStrictVietnameseVoice();
+        if (viVoice) {
+          const speech = new SpeechSynthesisUtterance(message);
+          speech.voice = viVoice;
+          speech.lang = "vi-VN";
+          speech.rate = 0.95;
+          speech.pitch = 1.0;
+          speech.volume = 1.0;
+          window.speechSynthesis.speak(speech);
+        } else {
+          const cleanMsg = message.length > 180 ? message.substring(0, 180) : message;
+          const url = "https://translate.googleapis.com/translate_tts?ie=UTF-8&q=" + encodeURIComponent(cleanMsg) + "&tl=vi&client=tw-ob";
+          currentAudio = new Audio(url);
+          currentAudio.volume = 1.0;
+          currentAudio.play().catch(() => { playBeep(); });
+        }
+      }, 60);
+    }
+
+    function testVietnameseVoice() {
+      isVoiceEnabled = true;
+      document.getElementById('btn_voice').className = "btn-voice";
+      document.getElementById('btn_voice').innerText = "🔊 Giọng nói: BẬT";
+      speakReminder("Hệ thống gương học tập thông minh xin chào bạn. Giọng đọc tiếng Việt đã hoạt động chuẩn!");
+    }
+
+    function toggleVoice() {
+      isVoiceEnabled = !isVoiceEnabled;
+      const btn = document.getElementById('btn_voice');
+      if (isVoiceEnabled) {
+        btn.className = "btn-voice";
+        btn.innerText = "🔊 Giọng nói: BẬT";
+        speakReminder("Đã bật giọng nói nhắc nhở tư thế");
+      } else {
+        if (speakTimeout) clearTimeout(speakTimeout);
+        if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+        if (currentAudio) currentAudio.pause();
+        btn.className = "btn-voice muted";
+        btn.innerText = "🔇 Giọng nói: TẮT";
+      }
+    }
+
+    function toggleMeasurement() {
+      isMeasuring = !isMeasuring;
+      const btn = document.getElementById('btn_toggle_measure');
+      const banner = document.getElementById('status_banner');
+      const dot = document.getElementById('live_dot');
+
+      if (isMeasuring) {
+        btn.className = "btn-toggle-measure active";
+        btn.innerHTML = "⏸️ Ngưng kiểm tra";
+        banner.className = "status-banner status-good";
+        banner.innerText = "▶️ Đang kiểm tra tư thế AI...";
+        dot.classList.remove('dot-paused');
+        badPostureStartTime = null;
+      } else {
+        btn.className = "btn-toggle-measure inactive";
+        btn.innerHTML = "▶️ Tiếp tục kiểm tra";
+        banner.className = "status-banner status-paused";
+        banner.innerText = "⏸️ ĐÃ NGƯNG KIỂM TRA - Gương thường";
+        dot.classList.add('dot-paused');
+        badPostureStartTime = null;
+        if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+        if (currentAudio) currentAudio.pause();
+        sendToHardware('G');
+      }
+    }
+
+    function distance(p1, p2) { return Math.sqrt(Math.pow(p2.x - p1.x, 2) + Math.pow(p2.y - p1.y, 2)); }
+    function updateScale() {
+      const realShoulderCm = parseFloat(document.getElementById('shoulder_cm').value) || 38;
+      if (last_a_px > 0) cmPerPixel = realShoulderCm / last_a_px;
+    }
+
+    function calibratePosture() {
+      if (!isMeasuring) { alert("⚠️ Hãy bấm 'Tiếp tục kiểm tra' trước!"); return; }
+      if (last_a_px > 0) {
+        updateScale();
+        calib_S0_cm2 = current_S_cm2;
+        calib_ratio0 = current_ratio;
+        calib_neck_angle0 = current_neck_angle;
+        calib_back_tilt0 = current_back_tilt;
+        calib_B_x0 = current_B_x;
+        
+        const banner = document.getElementById('status_banner');
+        banner.className = "status-banner status-good";
+        banner.innerText = "🎉 Đã lưu tư thế chuẩn thành công!";
+        speakReminder("Đã lưu tư thế chuẩn thành công.");
+      } else {
+        alert("⚠️ Chưa nhận diện được cơ thể!");
+      }
+    }
+
+    async function connectSerial() {
+      if ("serial" in navigator) {
+        try {
+          serialPort = await navigator.serial.requestPort();
+          await serialPort.open({ baudRate: 9600 });
+          const textEncoder = new TextEncoderStream();
+          textEncoder.readable.pipeTo(serialPort.writable);
+          serialWriter = textEncoder.writable.getWriter();
+          document.getElementById('btn_serial').innerText = "✅ Đã nối Mạch ESP";
+          sendToHardware('G');
+          speakReminder("Kết nối mạch E S P thành công");
+        } catch (err) { alert("❌ Lỗi nối Mạch ESP: " + err); }
+      } else { alert("⚠️ Trình duyệt không hỗ trợ Web Serial!"); }
+    }
+
+    async function sendToHardware(commandChar) {
+      if (serialWriter && lastSentCommand !== commandChar) {
+        try { await serialWriter.write(commandChar); lastSentCommand = commandChar; } catch (e) {}
+      }
+    }
+
+    function playBeep() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine'; osc.frequency.setValueAtTime(880, ctx.currentTime);
+        gain.gain.setValueAtTime(0.1, ctx.currentTime);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(); osc.stop(ctx.currentTime + 0.15);
+      } catch (e) {}
+    }
+
+    function drawMirrorText(ctx, text, x, y, color = "#ffffff", bgColor = "rgba(15, 23, 42, 0.75)") {
+      ctx.save(); ctx.translate(x, y); ctx.scale(-1, 1);
+      ctx.font = "bold 13px 'Quicksand', sans-serif";
+      const textWidth = ctx.measureText(text).width;
+      ctx.fillStyle = bgColor; ctx.fillRect(-textWidth / 2 - 6, -18, textWidth + 12, 22);
+      ctx.fillStyle = color; ctx.textAlign = "center"; ctx.fillText(text, 0, -3);
+      ctx.restore();
+    }
+
+    function changeViewMode() {
+      calib_S0_cm2 = null;
+      calib_neck_angle0 = null;
+      calib_back_tilt0 = null;
+      calib_B_x0 = null;
+      document.getElementById('val_S_drop').innerText = "Chưa lưu chuẩn";
+    }
+
+    // XỬ LÝ TOÁN HỌC MỖI KHUNG HÌNH CHO 3 GÓC: CHÍNH DIỆN | BÊN TRÁI | BÊN PHẢI
+    function onResults(results) {
+      canvasCtx.save();
+      canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+      canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+
+      if (!isMeasuring) { canvasCtx.restore(); return; }
+
+      if (results.poseLandmarks) {
+        const lm = results.poseLandmarks;
+        const W = canvasElement.width;
+        const H = canvasElement.height;
+        const selectedMode = document.getElementById('view_mode_select').value;
+        const isSideView = (selectedMode === 'left' || selectedMode === 'right');
+
+        let A, B, C;
+        let errors = [];
+        let consequences = [];
+        let isWritingMode = false;
+
+        if (isSideView) {
+          // =========================================================================
+          // CHẾ ĐỘ ĐẶT BÊN TRÁI HOẶC BÊN PHẢI: TAM GIÁC TAI (A) - VAI (B) - LƯNG (C)
+          // =========================================================================
+          const leftScore = (lm[7].visibility || 0) + (lm[11].visibility || 0);
+          const rightScore = (lm[8].visibility || 0) + (lm[12].visibility || 0);
+          
+          // Tự động ưu tiên lấy điểm Tai & Vai bên hướng rõ nhất về phía Camera
+          let useLeft = true;
+          if (selectedMode === 'left') {
+            useLeft = (leftScore >= rightScore * 0.75);
+          } else {
+            useLeft = (leftScore * 0.75 > rightScore);
+          }
+
+          const earIdx = useLeft ? 7 : 8;
+          const shldrIdx = useLeft ? 11 : 12;
+          const hipIdx = useLeft ? 23 : 24;
+
+          // Đỉnh A (Tai) và Đỉnh B (Vai)
+          A = { x: lm[earIdx].x * W, y: lm[earIdx].y * H };
+          B = { x: lm[shldrIdx].x * W, y: lm[shldrIdx].y * H };
+          current_B_x = B.x;
+
+          // Xác định hướng mặt nhìn (faceDirX) và hướng phía sau lưng (backDirX)
+          const noseX = lm[0].x * W;
+          const faceDirX = (noseX >= A.x) ? 1 : -1;
+          const backDirX = -faceDirX;
+
+          const sideLabel = (selectedMode === 'left') ? "Bên Trái" : "Bên Phải";
+          document.getElementById('badge_text').innerText = `Góc nhìn ${sideLabel} (A: Tai | B: Vai | C: Lưng)`;
+
+          // Tính độ nhô đầu/cổ về phía trước và chiều cao cổ
+          const headForwardPx = Math.max(0, (A.x - B.x) * faceDirX);
+          const neckHeightPx = Math.max(15, B.y - A.y);
+          const neckTiltDeg = Math.atan2(headForwardPx, neckHeightPx) * (180 / Math.PI);
+
+          // Xác định Đỉnh C (Lưng) dọc theo trục cột sống
+          let torsoLengthPx = 135;
+          if (lm[hipIdx] && lm[hipIdx].visibility > 0.35 && (lm[hipIdx].y * H > B.y + 50)) {
+            torsoLengthPx = (lm[hipIdx].y * H - B.y) * 0.65;
+          }
+          const c_y = Math.min(H - 15, B.y + torsoLengthPx);
+
+          let backAnchorX = B.x + (backDirX * 18);
+          if (lm[hipIdx] && lm[hipIdx].visibility > 0.45) {
+            const rawHipX = lm[hipIdx].x * W;
+            const hipBackOffset = (rawHipX - B.x) * backDirX;
+            if (hipBackOffset > 0) {
+              backAnchorX = B.x + backDirX * Math.min(65, hipBackOffset * 0.65 + 12);
+            }
+          }
+          if (calib_B_x0 !== null) {
+            const shoulderForwardShift = Math.max(0, (B.x - calib_B_x0) * faceDirX);
+            backAnchorX = backAnchorX + (backDirX * shoulderForwardShift * 0.75);
+          } else if (headForwardPx > 22) {
+            backAnchorX = backAnchorX + (backDirX * (headForwardPx - 22) * 0.45);
+          }
+
+          C = { x: backAnchorX, y: c_y };
+
+          // Tính 3 cạnh a (Vai - Lưng), b (Tai - Lưng), c (Tai - Vai)
+          const a_px = distance(B, C);
+          const b_px = distance(A, C);
+          const c_px = distance(A, B);
+
+          last_a_px = a_px;
+          if (cmPerPixel === null && a_px > 0) {
+            cmPerPixel = (parseFloat(document.getElementById('shoulder_cm').value) || 38) / a_px;
+          }
+
+          const a_cm = a_px * cmPerPixel;
+          const b_cm = b_px * cmPerPixel;
+          const c_cm = c_px * cmPerPixel;
+
+          // Định lí Cosin tính góc tại đỉnh B (Vai) và đỉnh C (Lưng)
+          const cosB = (a_cm*a_cm + c_cm*c_cm - b_cm*b_cm) / (2 * a_cm * c_cm);
+          const cosC = (a_cm*a_cm + b_cm*b_cm - c_cm*c_cm) / (2 * a_cm * b_cm);
+          const angleB = Math.acos(Math.max(-1, Math.min(1, cosB))) * (180 / Math.PI);
+          const angleC = Math.acos(Math.max(-1, Math.min(1, cosC))) * (180 / Math.PI);
+
+          // Công thức Heron & Đường cao
+          const p_cm = (a_cm + b_cm + c_cm) / 2;
+          const S_cm2 = Math.sqrt(Math.max(0, p_cm * (p_cm - a_cm) * (p_cm - b_cm) * (p_cm - c_cm)));
+          const ha_cm = (2 * S_cm2) / (a_cm || 1);
+          const ratio_ha_a = ha_cm / (a_cm || 1);
+
+          // Độ gù lưng / gập cổ tổng hợp
+          const lenBack = Math.hypot(B.x - C.x, C.y - B.y) || 1;
+          const spineTiltDeg = Math.acos(Math.max(-1, Math.min(1, (C.y - B.y) / lenBack))) * (180 / Math.PI);
+          const slouchIndexDeg = Math.max(spineTiltDeg, neckTiltDeg * 0.72);
+
+          current_S_cm2 = S_cm2;
+          current_ratio = ratio_ha_a;
+          current_neck_angle = angleB;
+          current_back_tilt = slouchIndexDeg;
+
+          document.getElementById('val_a').innerText = a_cm.toFixed(1) + " cm";
+          document.getElementById('val_b').innerText = b_cm.toFixed(1) + " cm";
+          document.getElementById('val_c').innerText = c_cm.toFixed(1) + " cm";
+          document.getElementById('val_B').innerText = angleB.toFixed(1) + "°";
+          document.getElementById('val_C').innerText = angleC.toFixed(1) + "°";
+          document.getElementById('val_diffBC').innerText = neckTiltDeg.toFixed(1) + "°";
+          document.getElementById('val_S').innerText = S_cm2.toFixed(1) + " cm²";
+          document.getElementById('val_ha').innerText = ha_cm.toFixed(1) + " cm";
+          document.getElementById('val_ratio').innerText = ratio_ha_a.toFixed(2);
+          document.getElementById('val_neck_angle').innerText = angleB.toFixed(1) + "°";
+          document.getElementById('val_back_tilt').innerText = slouchIndexDeg.toFixed(1) + "°";
+
+          // KIỂM TRA GÙ LƯNG & VIẾT BÀI CHO CẢ GÓC NHÌN BÊN TRÁI VÀ BÊN PHẢI
+          if (calib_neck_angle0 !== null) {
+            const neckDrop = calib_neck_angle0 - angleB;
+            const tiltInc = slouchIndexDeg - calib_back_tilt0;
+            document.getElementById('val_S_drop').innerText = "Độ gập: " + Math.max(0, neckDrop).toFixed(1) + "°";
+
+            if (tiltInc > 11 || slouchIndexDeg > 20 || angleB < 126 || neckDrop > 22) {
+              errors.push("gù cong lưng về trước");
+              consequences.push("Gây gù lưng học đường, biến dạng đốt sống ngực và giảm dung tích hô hấp");
+            } else if ((neckDrop >= 7 && neckDrop <= 22) || (neckTiltDeg >= 16 && neckTiltDeg <= 27)) {
+              isWritingMode = true;
+            }
+          } else {
+            if (slouchIndexDeg > 19 || angleB < 132 || neckTiltDeg > 28) {
+              errors.push("gù cong lưng về trước");
+              consequences.push("Gây gù lưng học đường, thoái hóa cột sống sớm và hội chứng Text Neck");
+            } else if ((angleB >= 132 && angleB <= 148) || (neckTiltDeg >= 16 && neckTiltDeg <= 28)) {
+              isWritingMode = true;
+            }
+          }
+
+          const isBad = errors.length > 0;
+          const strokeColor = isBad ? "#ef4444" : (isWritingMode ? "#3b82f6" : "#10b981");
+          const fillColor   = isBad ? "rgba(239, 68, 68, 0.25)" : (isWritingMode ? "rgba(59, 130, 246, 0.25)" : "rgba(16, 185, 129, 0.22)");
+
+          // Vẽ tam giác Tai (A) - Vai (B) - Lưng (C)
+          canvasCtx.beginPath();
+          canvasCtx.moveTo(A.x, A.y);
+          canvasCtx.lineTo(B.x, B.y);
+          canvasCtx.lineTo(C.x, C.y);
+          canvasCtx.closePath();
+          canvasCtx.lineWidth = 4;
+          canvasCtx.strokeStyle = strokeColor;
+          canvasCtx.stroke();
+          canvasCtx.fillStyle = fillColor;
+          canvasCtx.fill();
+
+          [A, B, C].forEach(pt => {
+            canvasCtx.beginPath();
+            canvasCtx.arc(pt.x, pt.y, 7, 0, 2 * Math.PI);
+            canvasCtx.fillStyle = "#facc15";
+            canvasCtx.fill();
+            canvasCtx.lineWidth = 2;
+            canvasCtx.strokeStyle = "#0f172a";
+            canvasCtx.stroke();
+          });
+
+          // Hiển thị đúng tên 3 đỉnh: A (Tai), B (Vai), C (Lưng)
+          drawMirrorText(canvasCtx, `A (Tai)`, A.x, A.y - 12, "#facc15");
+          drawMirrorText(canvasCtx, `B-Vai (${angleB.toFixed(0)}°)`, B.x, B.y, "#ffffff", isBad ? "#dc2626" : (isWritingMode ? "#2563eb" : "#059669"));
+          drawMirrorText(canvasCtx, `C-Lưng (${slouchIndexDeg.toFixed(0)}°)`, C.x, C.y + 24, "#38bdf8");
+
+        } else {
+          // =========================================================================
+          // CHẾ ĐỘ ĐẶT CHÍNH DIỆN: MŨI (A) - VAI TRÁI (B) - VAI PHẢI (C)
+          // =========================================================================
+          document.getElementById('badge_text').innerText = "Gương AI Chính Diện (A: Mũi | B, C: Hai vai)";
+          A = { x: lm[0].x * W, y: lm[0].y * H };
+          B = { x: lm[11].x * W, y: lm[11].y * H };
+          C = { x: lm[12].x * W, y: lm[12].y * H };
+
+          const a_px = distance(B, C);
+          const b_px = distance(A, C);
+          const c_px = distance(A, B);
+          last_a_px = a_px;
+          if (cmPerPixel === null && a_px > 0) {
+            cmPerPixel = (parseFloat(document.getElementById('shoulder_cm').value) || 38) / a_px;
+          }
+
+          const a_cm = a_px * cmPerPixel;
+          const b_cm = b_px * cmPerPixel;
+          const c_cm = c_px * cmPerPixel;
+          const cosB = (a_cm*a_cm + c_cm*c_cm - b_cm*b_cm) / (2 * a_cm * c_cm);
+          const cosC = (a_cm*a_cm + b_cm*b_cm - c_cm*c_cm) / (2 * a_cm * b_cm);
+          const angleB = Math.acos(Math.max(-1, Math.min(1, cosB))) * (180 / Math.PI);
+          const angleC = Math.acos(Math.max(-1, Math.min(1, cosC))) * (180 / Math.PI);
+          const diffBC = Math.abs(angleB - angleC);
+
+          const p_cm = (a_cm + b_cm + c_cm) / 2;
+          const S_cm2 = Math.sqrt(Math.max(0, p_cm * (p_cm - a_cm) * (p_cm - b_cm) * (p_cm - c_cm)));
+          const ha_cm = (2 * S_cm2) / (a_cm || 1);
+          const ratio_ha_a = ha_cm / (a_cm || 1);
+
+          current_S_cm2 = S_cm2;
+          current_ratio = ratio_ha_a;
+          current_neck_angle = 180 - diffBC;
+          current_back_tilt = diffBC;
+
+          document.getElementById('val_a').innerText = a_cm.toFixed(1) + " cm";
+          document.getElementById('val_b').innerText = b_cm.toFixed(1) + " cm";
+          document.getElementById('val_c').innerText = c_cm.toFixed(1) + " cm";
+          document.getElementById('val_B').innerText = angleB.toFixed(1) + "°";
+          document.getElementById('val_C').innerText = angleC.toFixed(1) + "°";
+          document.getElementById('val_diffBC').innerText = diffBC.toFixed(1) + "°";
+          document.getElementById('val_S').innerText = S_cm2.toFixed(1) + " cm²";
+          document.getElementById('val_ha').innerText = ha_cm.toFixed(1) + " cm";
+          document.getElementById('val_ratio').innerText = ratio_ha_a.toFixed(2);
+          document.getElementById('val_neck_angle').innerText = (180 - diffBC).toFixed(1) + "°";
+          document.getElementById('val_back_tilt').innerText = diffBC.toFixed(1) + "°";
+
+          if (diffBC > 16) {
+            errors.push("nghiêng đầu lệch vai");
+            consequences.push("Nguy cơ vẹo cột sống hình chữ S, lệch bả vai");
+          }
+
+          if (calib_S0_cm2 !== null) {
+            const sDrop = ((calib_S0_cm2 - S_cm2) / calib_S0_cm2) * 100;
+            document.getElementById('val_S_drop').innerText = sDrop.toFixed(1) + "%";
+
+            if (sDrop > 40 || ratio_ha_a < calib_ratio0 * 0.58) {
+              errors.push("cúi gằm mặt sát bàn");
+              consequences.push("Gây cận thị học đường, mỏi mắt");
+            } else if (sDrop >= 15 && sDrop <= 40 && diffBC <= 16) {
+              isWritingMode = true;
+            }
+          } else {
+            if (ratio_ha_a < 0.35) {
+              errors.push("cúi gằm mặt sát vở");
+              consequences.push("Gây cận thị nặng");
+            } else if (ratio_ha_a >= 0.35 && ratio_ha_a <= 0.55 && diffBC <= 16) {
+              isWritingMode = true;
+            }
+          }
+
+          const isBad = errors.length > 0;
+          const strokeColor = isBad ? "#ef4444" : (isWritingMode ? "#3b82f6" : "#10b981");
+          const fillColor   = isBad ? "rgba(239, 68, 68, 0.22)" : (isWritingMode ? "rgba(59, 130, 246, 0.22)" : "rgba(16, 185, 129, 0.22)");
+
+          canvasCtx.beginPath();
+          canvasCtx.moveTo(A.x, A.y);
+          canvasCtx.lineTo(B.x, B.y);
+          canvasCtx.lineTo(C.x, C.y);
+          canvasCtx.closePath();
+          canvasCtx.lineWidth = 4;
+          canvasCtx.strokeStyle = strokeColor;
+          canvasCtx.stroke();
+          canvasCtx.fillStyle = fillColor;
+          canvasCtx.fill();
+
+          [A, B, C].forEach(pt => {
+            canvasCtx.beginPath();
+            canvasCtx.arc(pt.x, pt.y, 7, 0, 2 * Math.PI);
+            canvasCtx.fillStyle = "#facc15";
+            canvasCtx.fill();
+            canvasCtx.lineWidth = 2;
+            canvasCtx.strokeStyle = "#0f172a";
+            canvasCtx.stroke();
+          });
+
+          drawMirrorText(canvasCtx, `A (Mũi)`, A.x, A.y - 12, "#facc15");
+          drawMirrorText(canvasCtx, `B (${angleB.toFixed(0)}°)`, B.x, B.y + 26, "#38bdf8");
+          drawMirrorText(canvasCtx, `C (${angleC.toFixed(0)}°)`, C.x, C.y + 26, "#38bdf8");
+        }
+
+        // ================= CẬP NHẬT TRẠNG THÁI & ĐỒNG BỘ MẠCH ESP =================
+        const isBad = errors.length > 0;
+        const banner = document.getElementById('status_banner');
+        const consequenceBox = document.getElementById('consequence_box');
+
+        if (!isBad) {
+          badPostureStartTime = null;
+          if (isWritingMode) {
+            banner.className = "status-banner status-writing";
+            banner.innerText = "✍️ ĐANG NGỒI VIẾT BÀI - Hợp lệ (Đèn Xanh Dương)";
+            consequenceBox.className = "consequence-box consequence-writing";
+            consequenceBox.innerHTML = "🩺 <b>Trạng thái:</b> Lưng thẳng, đang hơi cúi đầu học bài. Mạch ESP sáng <b>Đèn Xanh Dương</b>.";
+            sendToHardware('B'); 
+          } else {
+            banner.className = "status-banner status-good";
+            banner.innerText = "✅ TƯ THẾ CHUẨN - Duy trì tốt nhé! (Đèn Xanh Lá)";
+            consequenceBox.className = "consequence-box consequence-safe";
+            consequenceBox.innerHTML = "🩺 <b>Sức khỏe:</b> Cột sống an toàn, mạch ESP sáng <b>Đèn Xanh Lá</b>.";
+            sendToHardware('G'); 
+          }
+        } else {
+          if (!badPostureStartTime) badPostureStartTime = Date.now();
+          const elapsedSec = (Date.now() - badPostureStartTime) / 1000;
+          
+          banner.className = "status-banner status-bad";
+          banner.innerText = "🚨 SAI TƯ THẾ: Đang " + errors.join(" & ") + " - Đèn Đỏ + Còi";
+          consequenceBox.className = "consequence-box consequence-danger";
+          consequenceBox.innerHTML = "⚠️ <b>Hậu quả:</b> " + consequences.join("; ") + ".";
+          
+          sendToHardware('R');
+          
+          if (elapsedSec > 2.0 && (Date.now() - lastSpeakTime > 8000)) {
+            speakReminder("Cảnh báo! Bạn đang " + errors.join(" và ") + ". " + consequences[0] + ". Hãy ngồi thẳng lưng lên nhé!");
+            lastSpeakTime = Date.now();
+          }
+        }
+      }
+      canvasCtx.restore();
+    }
+
+    const pose = new Pose({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}` });
+    pose.setOptions({ modelComplexity: 1, smoothLandmarks: true, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+    pose.onResults(onResults);
+
+    async function loadCameraDevices() {
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const videoDevices = devices.filter(d => d.kind === 'videoinput');
+        const select = document.getElementById('camera_select');
+        const currentVal = select.value; select.innerHTML = '';
+        videoDevices.forEach((device, idx) => {
+          const opt = document.createElement('option'); opt.value = device.deviceId;
+          opt.text = device.label || `Camera ${idx + 1} (Webcam)`; select.appendChild(opt);
+        });
+        if (currentVal && videoDevices.some(d => d.deviceId === currentVal)) select.value = currentVal;
+      } catch (e) {}
+    }
+
+    async function startCamera(deviceId = null) {
+      try {
+        if (currentStream) currentStream.getTracks().forEach(track => track.stop());
+        const constraints = {
+          video: deviceId ? { deviceId: { exact: deviceId }, width: { ideal: 640 }, height: { ideal: 480 } }
+                          : { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false
+        };
+        currentStream = await navigator.mediaDevices.getUserMedia(constraints);
+        videoElement.srcObject = currentStream; await videoElement.play(); await loadCameraDevices();
+        document.getElementById('status_banner').className = "status-banner status-good";
+        document.getElementById('status_banner').innerText = "✅ Camera AI đã sẵn sàng!";
+      } catch (err) { alert("⚠️ Lỗi Camera: " + err); }
+    }
+
+    function changeCamera() { const dId = document.getElementById('camera_select').value; if(dId) startCamera(dId); }
+    async function processFrameLoop() {
+      if (videoElement.readyState >= 2) {
+        if (isMeasuring) await pose.send({ image: videoElement });
+        else {
+          canvasCtx.save(); canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+          canvasCtx.drawImage(videoElement, 0, 0, canvasElement.width, canvasElement.height); canvasCtx.restore();
+        }
+      }
+      requestAnimationFrame(processFrameLoop);
+    }
+    startCamera().then(() => { processFrameLoop(); });
+  </script>
+</body>
+</html>
